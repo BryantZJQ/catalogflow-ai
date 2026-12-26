@@ -6,9 +6,9 @@ CatalogFlow 从供货资料中提取报价，按店铺实际销售规格换算�
 
 **Python · FastAPI · SQLite · React · TypeScript · DeepSeek**　｜　单人本机应用　｜　无密钥可体验
 
-[快速启动](#快速启动) · [报价审核](docs/shots/decision.png) · [DeepSeek 追问](docs/shots/deepseek-query.png) · [工具调用](docs/shots/trace.png) · [经营分析](docs/shots/trends.png) · [手机布局](docs/shots/narrow.png)
+[快速启动](#快速启动) · [报价审核](docs/shots/decision.png) · [搜索与命令](docs/shots/commands.png) · [DeepSeek 追问](docs/shots/deepseek-query.png) · [工具调用](docs/shots/trace.png) · [经营分析](docs/shots/trends.png) · [手机布局](docs/shots/narrow.png)
 
-![演示店铺的工作台，显示 18 个在售规格、待审变更和毛利风险](docs/shots/workbench.png)
+![工作台并排显示待审报价、抽纸的进价和毛利率变化，以及供应商报价原文的字段](docs/shots/workbench.png)
 
 ## 快速启动
 
@@ -34,11 +34,13 @@ uv run --frozen python -m catalogflow --offline
 
 ## 现场演示
 
-首次运行生成「拾光日用」演示店铺，含 18 个在售规格、3 份虚构供应商资料和近 30 天模拟销售日报。点击左上角店铺名可以重置演示店铺。重置会清空该工作区的手动操作。
+首次运行生成「拾光日用」演示店铺，含 18 个在售规格、3 份虚构供应商资料和近 30 天模拟销售日报。点击侧栏底部的店铺名可以切换工作区或重置演示店铺。重置会清空该工作区的手动操作。
 
 ### 一行报价，三种处理
 
-在工作台点击「云朵柔韧抽纸」，或按 Ctrl+K 搜 `V2182`。供应商允许拆箱，最新报价是 108 元一箱，内含 24 包。点击详情可以查看原始文件名、工作表、行号和同一报价涉及的其他规格。
+在工作台点选「云朵柔韧抽纸」，或按 Ctrl+K 搜 `V2182`，从「待审核」中选一条。右侧的「来源依据」显示每箱 24 包，箱价 108 元，允许拆箱。点击「展开原文」可以对照供应商表格的第 2 行。
+
+桌面端可拖动分隔线调整详情栏宽度，刷新后保留设置。用 ↑ / ↓ 或 J / K 切换报价，按 Enter 单独查看。手机上点选一行即可[核对报价](docs/shots/narrow-review.png)。勾选可更新的行后出现批量操作栏，亏损、冲突和已过期的报价无法勾选。
 
 | 销售规格 | 现成本 | 新报价折算 | 审核结果 |
 | --- | ---: | ---: | --- |
@@ -46,7 +48,7 @@ uv run --frozen python -m catalogflow --offline
 | 18 包 | ¥54.00 | 108 ÷ 24 × 18 = ¥81.00 | 售价 ¥79.90，每件亏 ¥1.10，单独确认风险 |
 | 48 包原箱 | ¥144.00 | 无适用箱规 | 两箱 24 包无法替代一箱 48 包，要求核实 |
 
-![核对采购价、毛利率、计算公式和原始报价](docs/shots/decision.png)
+![18 包装每件将亏损 1.10 元，需单独确认风险](docs/shots/decision.png)
 
 1. 在 **AI 助手** 问「哪些商品进价上涨超过 10%？」再问「其中哪些调整后会亏损？」。初始数据分别返回 4 个和 1 个规格。点击结果查看原文或带着结果进入审核中心。
 2. 在 **审核中心** 确认 3 包装，再到 **变更记录** 查看前后快照，撤销这次修改。撤销会生成新版本，老报价不会自动恢复为可执行状态。
@@ -67,7 +69,6 @@ uv run --frozen python -m catalogflow --offline
 | 导出 | 已启用商品、新品草稿、变更记录、需补问问题可导出 XLSX 或 CSV。模板为本项目通用格式，未对接任何店铺平台 |
 
 每批供应商资料最多 5 个文件、合计 12 MB，单个文件不超过 5 MB。每批最多 1,000 条输入记录，DeepSeek 单文件限 40 行和 18,000 字符。普通「库存」按供货方库存处理，只有明确的店铺库存能形成库存更新。系统不会根据供应商建议零售价修改现有商品售价。
-
 
 ## DeepSeek 与数据边界
 
@@ -120,8 +121,17 @@ npm run e2e
 
 浏览器测试会临时启动离线服务，使用独立数据目录和 18786 端口。电脑已有 Chrome 时可跳过安装 Chromium，在 PowerShell 运行 `$env:CF_BROWSER = "chrome"` 后执行 `npm.cmd run e2e`。
 
-[后端测试](tests) 覆盖解析、防重复提交、并发审批、回滚、跨工作区隔离和模型失败。[浏览器测试](web/e2e/workflows.spec.ts) 覆盖审核、撤销、建品、导入导出、追问和窄屏操作。离线评测只检验随仓库附带的 20 个固定场景，无法据此推算真实业务准确率。
+[后端测试](tests) 覆盖解析、防重复提交、并发审批、回滚、跨工作区隔离和模型失败。[浏览器测试](web/e2e/workflows.spec.ts) 覆盖分栏与键盘操作、筛选与多选、亏损确认、撤销、建品、导入导出、追问和窄屏操作。离线评测只检验随仓库附带的 20 个固定场景，无法据此推算真实业务准确率。
 
 如需验证真实模型，在仓库根目录配置好密钥后，主动执行 `uv run --frozen python scripts/live_check.py`。该脚本用虚构样例在临时数据库中验证工具选择、文本提取、文案生成和图片核实，通常发起 4 次计费请求，不参与默认测试。
 
-商品、店铺、供应商和销售流水均为虚构示例。商品缩略图由 AI 生成。界面使用 [Manrope 字体](web/public/manrope-license.txt) 和 Lucide 图标。
+## 界面与开源组件
+
+工作台参考了 [Linear 的导航设计](https://linear.app/now/behind-the-latest-design-refresh)、[Shopify 的批量操作](https://help.shopify.com/en/manual/shopify-admin/productivity-tools/bulk-actions) 和 [Ant Design 的数据列表规范](https://ant.design/docs/spec/data-list-cn/)。
+
+- [报价列表与分栏](web/src/Dashboard.tsx) 使用 [Ant Design](https://github.com/ant-design/ant-design) 的 Table、Splitter 和 Dropdown。[导入窗口](web/src/Merch.tsx) 使用 Upload.Dragger，确认后才提交文件。
+- [搜索与命令](web/src/Shell.tsx) 使用 [cmdk](https://github.com/dip/cmdk)，可搜索商品、报价、页面和常用操作。
+- [经营趋势图](web/src/SalesChart.tsx) 使用 [Recharts](https://github.com/recharts/recharts)，进入经营分析时加载。
+- 图标来自 [Lucide](https://lucide.dev/)。字体 [Geist](web/public/geist-license.txt) 和 [Noto Sans SC](web/public/noto-license.txt) 随前端资源在本地加载。
+
+商品、店铺、供应商和销售流水均为虚构示例。商品缩略图由 AI 生成。

@@ -1,108 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, lazy, Suspense } from 'react'
 import {
   ArrowRight,
   ArrowUp,
   ChevronRight,
-  Sparkles,
+  MessagesSquare,
+  CornerDownLeft,
   Layers3,
   Terminal,
   Copy,
   CircleCheck,
   Plus,
-  MessageSquare,
 } from 'lucide-react'
 import { Head, Empty, Thumb, EngineToggle, Dialog, Loading, SearchBox, useSlice, Tabs } from './ui'
-import { useApp, type Run, type Engine, type Sale, forecast, margin, money, when, find } from './core'
+import { useApp, type Run, type Engine, forecast, margin, money, when, find } from './core'
 
-function Chart({ rows }: { rows: (Sale & { date: string })[] }) {
-  const [key, metric] = useState<'profit' | 'revenue'>('revenue')
-  const [selected, move] = useState<number | null>(null)
-  const data = rows.map((r) => r[key])
-  const min = Math.min(0, ...data)
-  const max = Math.max(0, ...data)
-  const extent = max - min || 1
-  const scale = (value: number) => 163 - ((value - min) / extent) * 151
-  const zero = scale(0)
-  const point = (i: number) => [(i * 1000) / Math.max(1, data.length - 1), scale(data[i])]
-  const path = data.map((_, i) => (i ? 'L' : 'M') + point(i).join(',')).join(' ')
-  const idx = selected == null ? rows.length - 1 : Math.min(rows.length - 1, selected)
-  if (!rows.length) return <Empty text="暂无销售流水" />
-  return (
-    <div className="chartWrap">
-      <div className="between wrap">
-        <h2>销售走势</h2>
-        <div className="engine">
-          <button aria-pressed={key === 'revenue'} onClick={() => metric('revenue')}>
-            销售额
-          </button>
-          <button aria-pressed={key === 'profit'} onClick={() => metric('profit')}>
-            毛利
-          </button>
-        </div>
-      </div>
-      <div className="chartLabel">
-        {rows[idx].date} <b>{money(data[idx])}</b>
-      </div>
-      <div
-        className="chart"
-        onPointerMove={(e) => {
-          const box = e.currentTarget.getBoundingClientRect()
-          move(
-            Math.max(
-              0,
-              Math.min(rows.length - 1, Math.round(((e.clientX - box.left) * (rows.length - 1)) / box.width)),
-            ),
-          )
-        }}
-        onPointerLeave={() => move(null)}
-      >
-        <svg viewBox="0 0 1000 170" preserveAspectRatio="none" aria-hidden>
-          <defs>
-            <linearGradient id="area" x2="0" y2="1">
-              <stop stopColor="#56c99c" stopOpacity=".32" />
-              <stop offset="1" stopColor="#56c99c" stopOpacity=".025" />
-            </linearGradient>
-          </defs>
-          {[0, 42, 84, 126, 169].map((y) => (
-            <path
-              key={y}
-              d={'M0 ' + y + 'H1000'}
-              stroke="#e3ebe9"
-              strokeDasharray="4 4"
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-          <path d={path + 'L1000 ' + zero + ' H0Z'} fill="url(#area)" />
-          <path
-            d={path}
-            fill="none"
-            stroke="#059779"
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-          {min < 0 && <line x1={0} x2={1000} y1={zero} y2={zero} stroke="#909a99" strokeDasharray="5 4" />}
-          <line
-            x1={point(idx)[0]}
-            x2={point(idx)[0]}
-            y1={point(idx)[1]}
-            y2={170}
-            stroke="#51bba3"
-            strokeDasharray="4"
-          />
-        </svg>
-        <span style={{ left: point(idx)[0] / 10 + '%', top: (point(idx)[1] * 100) / 170 + '%' }} />
-      </div>
-      <div className="between chartTicks">
-        {rows
-          .filter((_, i) => i % Math.ceil(rows.length / 5) === 0 || i === rows.length - 1)
-          .map((x) => (
-            <span key={x.date}>{x.date.slice(5)}</span>
-          ))}
-      </div>
-    </div>
-  )
-}
+const Chart = lazy(() => import('./SalesChart'))
+
 export function Analytics() {
   const { data, go, open, space } = useApp()
   const [range, set] = useState('30')
@@ -130,7 +43,7 @@ export function Analytics() {
           </button>
         )}
         <button className="btn" onClick={() => go('assistant', '待审报价对毛利有什么影响？')}>
-          <Sparkles />
+          <MessagesSquare />
           查询毛利影响
         </button>
       </Head>
@@ -157,7 +70,15 @@ export function Analytics() {
               </div>
             ))}
           </div>
-          <Chart rows={daily} />
+          <Suspense
+            fallback={
+              <div className="chart">
+                <Loading />
+              </div>
+            }
+          >
+            <Chart rows={daily} />
+          </Suspense>
         </section>
       )}
       <section className="panel">
@@ -203,13 +124,12 @@ export function Analytics() {
 }
 
 const prompts = [
-  '哪些商品进价上涨超过 10%？',
-  '待审报价对毛利有什么影响？',
-  '整理供应商补问清单',
-  '哪些商品库存低于 30 件？',
-  '哪些商品调整后会亏损？',
-  '查 V2182 的原始报价',
-  '导出已启用商品表',
+  ['报价', '哪些商品进价上涨超过 10%？'],
+  ['毛利', '哪些商品调整后会亏损？'],
+  ['库存', '哪些商品库存低于 30 件？'],
+  ['销售', '近 30 天哪些商品最畅销？'],
+  ['供应商', '整理供应商补问清单'],
+  ['导出', '导出已启用商品表'],
 ]
 function Answer({ run }: { run: Run }) {
   const { open, notice, go, save, data } = useApp()
@@ -223,7 +143,7 @@ function Answer({ run }: { run: Run }) {
       <div className="answer">
         <div className="row">
           <span className="avatarAI">
-            <Sparkles />
+            <MessagesSquare />
           </span>
           <b>{run.engine === 'deepseek' ? 'DeepSeek' : '本地查询'}</b>
           <span className="muted">{when(run.created)}</span>
@@ -292,7 +212,13 @@ function Answer({ run }: { run: Run }) {
   )
 }
 export function Assistant() {
-  const { data, act, busy, target } = useApp()
+  const { data, act, busy, target, space } = useApp()
+  const input = useRef<HTMLTextAreaElement>(null)
+  const pending = data.reviews.filter((r) => r.state === 'pending')
+  const suggested = pending.find((r) => r.old?.model)?.old?.model
+  const options = suggested
+    ? [...prompts.slice(0, 4), ['原文', '查 ' + suggested + ' 的原始报价'], ...prompts.slice(4)]
+    : prompts
   const [engine, set] = useState<Engine>(data.status.deepseek ? 'deepseek' : 'local')
   const [text, write] = useState(target)
   const [current, select] = useState('')
@@ -319,10 +245,9 @@ export function Assistant() {
     <section className="panel assistantBox">
       <div className="assistantBar between wrap">
         <div className="row">
-          <span className="avatarAI">
-            <Sparkles />
+          <span className="muted">
+            {data.status.deepseek ? '可用模型 · ' + data.status.model : '本地查询'}
           </span>
-          <h2>AI 运营助手</h2>
         </div>
         <div className="row">
           <select
@@ -356,17 +281,25 @@ export function Assistant() {
       <div ref={container} className="chatBody">
         {!chain.length && !busy ? (
           <div className="suggest">
-            <div className="bigSpark">
-              <Sparkles size={35} />
+            <div className="questionContext">
+              {space === 'demo' ? '拾光日用' : '我的店铺'}
+              <span>·</span>
+              {data.products.filter((p) => p.status === 'active').length} 个在售规格<span>·</span>
+              {pending.length} 条待审
             </div>
-            <h2>今天想了解哪些商品？</h2>
-            <p>从店铺数据和待审报价中查找答案，点击明细即可核对来源。</p>
+            <h2>查询店铺数据</h2>
             <div className="suggestions">
-              {prompts.map((p) => (
-                <button onClick={() => write(p)} key={p}>
-                  <MessageSquare />
+              {options.map(([category, p]) => (
+                <button
+                  key={p}
+                  onClick={() => {
+                    write(p)
+                    input.current?.focus()
+                  }}
+                >
+                  <span>{category}</span>
                   {p}
-                  <ArrowRight />
+                  <CornerDownLeft />
                 </button>
               ))}
             </div>
@@ -390,11 +323,12 @@ export function Assistant() {
         >
           <textarea
             aria-label="问题"
+            ref={input}
             maxLength={500}
             rows={2}
             value={text}
             onChange={(e) => write(e.target.value)}
-            placeholder="输入问题，或选择一条常用查询…"
+            placeholder="输入问题，Enter 发送，Shift + Enter 换行"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
@@ -412,7 +346,7 @@ export function Assistant() {
         <small>
           {engine === 'deepseek'
             ? '向 DeepSeek 发送本次和上一轮问题以选择只读工具，数据在本地核算。'
-            : '本地关键词查询，可问进价、商品、毛利、库存、销量或补问清单。'}
+            : '本地查询，支持进价、商品、毛利、库存、销量和补问清单。'}
         </small>
       </div>
     </section>
@@ -421,8 +355,10 @@ export function Assistant() {
 export function Runs() {
   const { data, open, act, busy } = useApp()
   const [q, set] = useState('')
+  const filenames = new Map(data.imports.map((b) => [b.id, b.files.join('、')]))
+  const title = (x: Run) => x.question || (x.batch && filenames.get(x.batch)) || x.steps[0].detail
   const logs = data.runs.filter((x) =>
-    find(q, x.kind, x.model, x.engine, x.question, x.steps.map((s) => s.detail).join(' ')),
+    find(q, x.kind, x.model, x.engine, title(x), x.steps.map((s) => s.detail).join(' ')),
   )
   const { page, controls } = useSlice(logs, q)
   const calls = data.runs.reduce((n, r) => n + (r.tokens || 0), 0)
@@ -463,9 +399,9 @@ export function Runs() {
         </div>
         {page.map((x) => (
           <button className="listRow" key={x.id} onClick={() => open({ type: 'run', id: x.id })}>
-            <span className="avatarAI">{x.engine === 'deepseek' ? <Sparkles /> : <Layers3 />}</span>
+            <span className="avatarAI">{x.engine === 'deepseek' ? <MessagesSquare /> : <Layers3 />}</span>
             <span className="grow">
-              <b className="cut">{x.question || x.steps[0].detail}</b>
+              <b className="cut">{title(x)}</b>
               <small>
                 {x.kind} · {when(x.created)}
               </small>

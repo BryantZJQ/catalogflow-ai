@@ -1,63 +1,59 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
-import {
-  LayoutDashboard,
-  FolderDown,
-  Package,
-  ClipboardCheck,
-  ChartNoAxesCombined,
-  Sparkles,
-  History,
-  SquareTerminal,
-  ChevronsUpDown,
-  Store,
-  Search,
-  Bell,
-  Menu,
-  PanelLeft,
-  ChevronRight,
-  ArrowRight,
-  RotateCcw,
-  CheckCircle2,
-  AlertCircle,
-  Check,
-  X,
-  HelpCircle,
-} from 'lucide-react'
-import '@fontsource-variable/manrope'
+import { ConfigProvider, type ThemeConfig } from 'antd'
+import zhCN from 'antd/locale/zh_CN'
+import { Store, ArrowRight, ChevronRight, RotateCcw, CheckCircle2, AlertCircle, Check, X } from 'lucide-react'
+import '@fontsource-variable/geist'
+import '@fontsource-variable/noto-sans-sc'
 import './style.css'
 import './controls.css'
+import './queue.css'
 import './responsive.css'
-import {
-  Ctx,
-  type Data,
-  type Overlay,
-  type Space,
-  type Page,
-  pages,
-  load,
-  api,
-  download,
-  find,
-  label,
-  useApp,
-} from './core'
-import { Dialog, Loading, SearchBox, Thumb, Empty, UploadBtn, Flag } from './ui'
-import { Dashboard } from './Dashboard'
-import { Reviews, ReviewDetail, History as ChangeHistory, NewDraft, EventDetail } from './Reviews'
+import { Ctx, type Data, type Overlay, type Space, type Page, load, api, download, useApp } from './core'
+import { Dialog, Loading, UploadBtn } from './ui'
+import { Navigation, TopBar, SearchDialog } from './Shell'
+import { Dashboard, Reviews } from './Dashboard'
+import { ReviewDetail, History as ChangeHistory, NewDraft, EventDetail } from './Reviews'
 import { Imports, ImportDialog, Products, ItemDialog, ExportDialog } from './Merch'
 import { Analytics, Assistant, Runs, RunDetail } from './Insights'
 
-const NAV = {
-  home: LayoutDashboard,
-  imports: FolderDown,
-  products: Package,
-  reviews: ClipboardCheck,
-  analytics: ChartNoAxesCombined,
-  assistant: Sparkles,
-  history: History,
-  runs: SquareTerminal,
+const theme: ThemeConfig = {
+  token: {
+    colorPrimary: '#262724',
+    colorText: '#222320',
+    colorTextSecondary: '#666963',
+    colorBorder: '#dedfdb',
+    colorBorderSecondary: '#ededea',
+    colorBgContainer: '#fff',
+    colorFillAlter: '#fafaf9',
+    colorLink: '#394c78',
+    colorError: '#b84432',
+    borderRadius: 6,
+    fontSize: 13,
+    controlHeight: 32,
+    fontFamily: '"Geist Variable","Noto Sans SC Variable","Microsoft YaHei",sans-serif',
+    boxShadowSecondary: '0 3px 15px #22241b14,0 0 0 1px #22241b0f',
+    motionDurationMid: '0.15s',
+    motionDurationSlow: '0.2s',
+  },
+  components: {
+    Table: {
+      headerBg: '#fafaf9',
+      headerColor: '#6a6c66',
+      headerSplitColor: 'transparent',
+      cellPaddingBlockSM: 10,
+      cellPaddingInlineSM: 9,
+      rowHoverBg: '#f7f7f5',
+      rowSelectedBg: '#f2f4f7',
+      rowSelectedHoverBg: '#eceff4',
+      headerBorderRadius: 0,
+    },
+    Button: { defaultShadow: '0 1px 2px #11120d08', primaryShadow: '0 1px 2px #11120d12', fontWeight: 500 },
+    Dropdown: { paddingBlock: 5 },
+    Tooltip: { colorBgSpotlight: '#2d2e2b' },
+    Checkbox: { borderRadiusSM: 4 },
+  },
 }
 const SCREENS = {
   home: Dashboard,
@@ -73,143 +69,6 @@ function locationState() {
   const [route, target] = location.hash.slice(1).split('?')
   const page: Page = Object.hasOwn(SCREENS, route) ? (route as Page) : 'home'
   return { page, target: new URLSearchParams(target).get('q') || '' }
-}
-function Navigation({ hide }: { hide: () => void }) {
-  const { data, page, go, space, open } = useApp()
-  const count = data.reviews.filter((r) => r.state === 'pending').length
-  return (
-    <aside className="sidebar">
-      <div className="logo">
-        <img src="/mark.svg" alt="" />
-        CatalogFlow
-        <button className="iconBtn mobile" onClick={hide} aria-label="关闭菜单">
-          <X />
-        </button>
-      </div>
-      <button
-        className="spaceSwitch"
-        onClick={() => {
-          hide()
-          open({ type: 'workspace' })
-        }}
-      >
-        <span className="storeIcon">
-          <Store size={17} />
-        </span>
-        <b>{space === 'demo' ? '拾光日用' : '我的店铺'}</b>
-        <ChevronsUpDown size={15} />
-      </button>
-      <nav>
-        {(Object.keys(NAV) as Page[]).map((p, i) => {
-          const Icon = NAV[p]
-          return (
-            <div key={p}>
-              {i === 0 && <p>日常运营</p>}
-              {i === 5 && <p>工具与记录</p>}
-              <button
-                className={'navItem ' + (page === p ? 'active' : '')}
-                aria-current={page === p ? 'page' : undefined}
-                onClick={() => go(p)}
-              >
-                <Icon />
-                {pages[p]}
-                {p === 'reviews' && count > 0 && <b>{count}</b>}
-              </button>
-            </div>
-          )
-        })}
-      </nav>
-      <div className="sideBottom">
-        <button
-          className="navItem"
-          onClick={() => {
-            hide()
-            open({ type: 'help' })
-          }}
-        >
-          <HelpCircle />
-          使用指南
-        </button>
-        <button
-          className="account"
-          onClick={() => {
-            hide()
-            open({ type: 'workspace' })
-          }}
-        >
-          <span className="userIcon">{space === 'demo' ? '拾' : '我'}</span>
-          <span>
-            <b>{space === 'demo' ? '演示店铺' : '个人工作区'}</b>
-            <small>
-              <i />
-              {data.status.deepseek ? 'DeepSeek 已配置' : '本地模式'}
-            </small>
-          </span>
-          <ChevronsUpDown size={16} />
-        </button>
-      </div>
-    </aside>
-  )
-}
-function SearchDialog({ errors = false }: { errors?: boolean }) {
-  const [q, set] = useState('')
-  const { data, go, open } = useApp()
-  const products = data.products
-    .filter((p) => find(q, p.sku, p.name, p.model, p.brand, p.category, p.spec))
-    .slice(0, 8)
-  const revs = data.reviews
-    .filter(
-      (r) =>
-        r.state === 'pending' &&
-        (errors
-          ? r.kind === 'blocked'
-          : find(q, r.file, label(r), r.old?.sku, r.old?.model, r.offer.model, r.offer.sku, r.vendor)),
-    )
-    .slice(0, 8)
-  return (
-    <Dialog title={errors ? '异常提醒' : '搜索店铺'}>
-      {!errors && <SearchBox q={q} set={set} focus />}
-      {!errors && !!products.length && (
-        <section>
-          <h3>商品库</h3>
-          {products.map((p) => (
-            <button key={p.sku} className="listRow flat" onClick={() => open({ type: 'item', id: p.sku })}>
-              <Thumb art={p.art} />
-              <span className="grow">
-                <b>{p.name}</b>
-                <small>
-                  {p.sku} · {p.spec}
-                </small>
-              </span>
-              <ChevronRight />
-            </button>
-          ))}
-        </section>
-      )}
-      {!!revs.length && (
-        <section>
-          <h3>待审核</h3>
-          {revs.map((r) => (
-            <button className="listRow flat" key={r.id} onClick={() => open({ type: 'review', id: r.id })}>
-              <span className="grow">
-                <b>{label(r)}</b>
-                <small>{r.reasons[0] || r.file}</small>
-              </span>
-              <Flag r={r} />
-            </button>
-          ))}
-        </section>
-      )}
-      {!revs.length && (errors || !products.length) && (
-        <Empty text={errors ? '当前没有异常提醒' : '未找到相关商品或报价'} />
-      )}
-      {errors && (
-        <button className="link" onClick={() => go('reviews', 'blocked')}>
-          查看需核实记录 <ArrowRight />
-        </button>
-      )}
-    </Dialog>
-  )
 }
 function OverlayView({ d }: { d: Overlay }) {
   const { data, go, close, busy, act, space, switchTo, notice, open } = useApp()
@@ -305,21 +164,25 @@ function OverlayView({ d }: { d: Overlay }) {
     case 'help':
       return (
         <Dialog drawer title="使用指南" footer={<UploadBtn />}>
-          <h2>从一份报价到一次可追溯的更新</h2>
+          <h2>审核供应商报价</h2>
+          <p className="muted">
+            按 <kbd>Ctrl K</kbd> 搜索商品或操作。打开工作台详情栏后，用 <kbd>↑</kbd> <kbd>↓</kbd> 切换报价，按{' '}
+            <kbd>Enter</kbd> 单独查看。
+          </p>
           {[
             [
-              '先认识店铺',
-              '演示店铺已有商品和三份模拟报价。切换到「我的店铺」后可从资料中心导入自己的底表。',
+              '准备商品底表',
+              '演示店铺已备好三份报价。要整理自己的商品，请切换到「我的店铺」，在商品库导入底表。',
               'products',
             ],
             [
               '导入资料',
-              '下载报价样表，填写供应商、型号或 SKU、箱规和进价。本地模式按表头读取；自然语言或照片请主动选择 DeepSeek。',
+              '下载样表，填写型号或 SKU、箱规和进价。本地模式按表头读取，处理自然语言或图片时请选择 DeepSeek。',
               'imports',
             ],
             [
               '核实销售规格',
-              '打开云朵柔韧抽纸，核对每箱数量、计量单位和拆箱条件。查看引用的工作表与行号。',
+              '点选报价，对照来源中的箱规、计量单位和拆箱条件。可能亏损的规格需单独确认。',
               'reviews',
             ],
             [
@@ -333,8 +196,8 @@ function OverlayView({ d }: { d: Overlay }) {
               'analytics',
             ],
             [
-              '查看 AI 轨迹',
-              '运营助手仅做查询，数字由本地工具核算；在开发者中心查看工具选择、时间和模型用量。',
+              '查看助手查询记录',
+              'AI 助手只能查询数据。开发者中心会显示每次调用的工具、耗时和模型用量。',
               'runs',
             ],
           ].map(([title, text, p], i) => (
@@ -370,7 +233,7 @@ function App() {
   const [toast, notify] = useState<{ msg: string; error: boolean } | null>(null)
   const [stack, modals] = useState<Overlay[]>([])
   const [menu, showMenu] = useState(false)
-  const [collapsed, collapse] = useState(false)
+  const [collapsed, collapse] = useState(localStorage.getItem('cf.compact') === 'true')
   const generation = useRef(0)
   const locked = useRef(false)
   const timer = useRef(0)
@@ -429,6 +292,14 @@ function App() {
         e.preventDefault()
         if (!document.querySelector('dialog[open]')) open({ type: 'search' })
       }
+      if (
+        e.key === '?' &&
+        !document.querySelector('dialog[open]') &&
+        !(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]')
+      ) {
+        e.preventDefault()
+        open({ type: 'help' })
+      }
       if (e.key === 'Escape') showMenu(false)
     }
     window.addEventListener('popstate', update)
@@ -479,7 +350,6 @@ function App() {
     )
   const View = SCREENS[page]
   const top = stack.at(-1)
-  const count = data.reviews.filter((r) => r.state === 'pending' && r.kind === 'blocked').length
   const toastNode = toast && (
     <div className={'toast' + (toast.error ? ' error' : '')} role={toast.error ? 'alert' : 'status'}>
       {toast.error ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
@@ -497,37 +367,14 @@ function App() {
         {menu && <button className="scrim" aria-label="收起菜单" onClick={() => showMenu(false)} />}
         <Navigation hide={() => showMenu(false)} />
         <div className="content">
-          <header className="topBar">
-            <div className="row crumb">
-              <button className="iconBtn desktop" aria-label="切换侧栏" onClick={() => collapse(!collapsed)}>
-                <PanelLeft />
-              </button>
-              <button className="iconBtn mobile" aria-label="打开菜单" onClick={() => showMenu(true)}>
-                <Menu />
-              </button>
-              <i />
-              <span>{pages[page]}</span>
-            </div>
-            <div className="spacer" />
-            <button className="topSearch" onClick={() => open({ type: 'search' })} aria-label="全局搜索">
-              <Search size={16} />
-              <span>搜索商品、SKU…</span>
-              <kbd>Ctrl K</kbd>
-            </button>
-            <button className="aiShortcut" aria-label="打开 AI 助手" onClick={() => go('assistant')}>
-              <Sparkles size={17} />
-              <span>AI 助手</span>
-            </button>
-            <button
-              className="iconBtn bell"
-              onClick={() => open({ type: 'notifications' })}
-              aria-label="异常提醒"
-            >
-              <Bell />
-              {count > 0 && <i />}
-            </button>
-          </header>
-          <main key={page + target + space}>
+          <TopBar
+            toggle={() => {
+              localStorage.setItem('cf.compact', String(!collapsed))
+              collapse(!collapsed)
+            }}
+            mobile={() => showMenu(true)}
+          />
+          <main className={'page-' + page} key={page + target + space}>
             <View />
           </main>
         </div>
@@ -544,4 +391,8 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(
+  <ConfigProvider locale={zhCN} theme={theme}>
+    <App />
+  </ConfigProvider>,
+)

@@ -1,9 +1,7 @@
 import { useEffect, useRef, type ReactNode, useState } from 'react'
+import { Button, Input, Pagination, Segmented } from 'antd'
 import {
   ArrowRight,
-  ArrowUpRight,
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   Box,
   Download,
@@ -14,12 +12,6 @@ import {
   FileText,
   FileImage,
   Inbox,
-  CircleCheck,
-  AlertTriangle,
-  Clock3,
-  ArrowDownRight,
-  Sparkles,
-  Computer,
   LoaderCircle,
 } from 'lucide-react'
 import { type Engine, type Review, useApp, money, change, pct, loss, kinds, states } from './core'
@@ -39,11 +31,8 @@ export function Thumb({ art = -1, large = false }: { art?: number; large?: boole
 }
 export function Head({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="pageHead">
-      <div>
-        <h1>{title}</h1>
-        {sub && <p>{sub}</p>}
-      </div>
+    <div className="pageHead" aria-label={title}>
+      <div>{sub && <p>{sub}</p>}</div>
       <div className="row actions">{children}</div>
     </div>
   )
@@ -51,19 +40,27 @@ export function Head({ title, sub, children }: { title: string; sub?: ReactNode;
 export function UploadBtn() {
   const { open } = useApp()
   return (
-    <button className="btn primary" onClick={() => open({ type: 'import' })}>
-      <Upload />
+    <Button
+      className="uploadAction"
+      type="primary"
+      icon={<Upload size={15} />}
+      onClick={() => open({ type: 'import' })}
+    >
       导入资料
-    </button>
+    </Button>
   )
 }
 export function ExportBtn() {
   const { open } = useApp()
   return (
-    <button className="btn" onClick={() => open({ type: 'export' })}>
-      <Download />
+    <Button
+      className="exportAction"
+      aria-label="导出数据"
+      icon={<Download size={15} />}
+      onClick={() => open({ type: 'export' })}
+    >
       导出数据
-    </button>
+    </Button>
   )
 }
 export function Empty({ text, extra }: { text: string; extra?: ReactNode }) {
@@ -90,21 +87,16 @@ export function SearchBox({
   focus?: boolean
 }) {
   return (
-    <div className="search">
-      <Search />
-      <input
-        aria-label={placeholder}
-        placeholder={placeholder}
-        value={q}
-        onChange={(e) => set(e.target.value)}
-        autoFocus={focus}
-      />
-      {q && (
-        <button aria-label="清空搜索" onClick={() => set('')}>
-          <X />
-        </button>
-      )}
-    </div>
+    <Input
+      className="search"
+      prefix={<Search size={15} />}
+      aria-label={placeholder}
+      autoFocus={focus}
+      allowClear
+      placeholder={placeholder}
+      value={q}
+      onChange={(e) => set(e.target.value)}
+    />
   )
 }
 export function Select({
@@ -148,32 +140,18 @@ export function Tabs({
   )
 }
 export function Flag({ r }: { r: Review }) {
-  if (r.state === 'pending' && r.kind === 'change' && loss(r))
-    return (
-      <span className="badge loss">
-        <AlertTriangle />
-        毛利预警
-      </span>
-    )
-  const kind = r.state !== 'pending' ? r.state : r.kind
-  return (
-    <span className={'badge ' + kind}>
-      {kind === 'blocked' ? (
-        <AlertTriangle />
-      ) : kind === 'change' ? (
-        <Clock3 />
-      ) : kind === 'new' ? (
-        <Sparkles />
-      ) : kind === 'applied' ? (
-        <CircleCheck />
-      ) : null}
-      {r.state === 'pending' ? kinds[r.kind] : states[r.state]}
-    </span>
-  )
+  const state = r.state !== 'pending' ? r.state : loss(r) ? 'loss' : r.kind
+  const text = r.state !== 'pending' ? states[r.state] : loss(r) ? '毛利预警' : kinds[r.kind]
+  return <span className={'badge ' + state}>{text}</span>
 }
 export function Quote({ r }: { r: Review }) {
   const { old, offer, changes } = r
-  if (r.kind === 'blocked') return <span className="cut alertText">{r.reasons[0]}</span>
+  if (r.kind === 'blocked')
+    return (
+      <span className="cut alertText" title={r.reasons[0]}>
+        {r.reasons[0] === '原箱包数与销售规格不符' ? '原箱规格不符' : r.reasons[0]}
+      </span>
+    )
   if (!old) return <span className="muted">{offer.cost ? '进价 ' + money(offer.cost) : '填写新品资料'}</span>
   if (changes.cost != null)
     return (
@@ -194,12 +172,7 @@ export function Quote({ r }: { r: Review }) {
 export function Delta({ r }: { r: Review }) {
   if (!r.old || !r.changes.cost || r.kind === 'blocked') return <span className="muted">—</span>
   const n = change(r.old.cost, r.changes.cost)
-  return (
-    <span className={'delta ' + (n > 0 ? 'up' : 'down')}>
-      {n > 0 ? <ArrowUpRight /> : <ArrowDownRight />}
-      {pct(n).replace(/^[+-]/, '')}
-    </span>
-  )
+  return <span className={'delta ' + (n > 0 ? 'up' : 'down')}>{pct(n)}</span>
 }
 export function FileIcon({ name }: { name: string }) {
   const ext = name.split('.').at(-1)?.toLowerCase() || ''
@@ -223,49 +196,38 @@ export function useSlice<T>(rows: T[], key: string, n = 12) {
     <div className="pagebar">
       <span>共 {rows.length} 条</span>
       {pages > 1 && (
-        <div className="row">
-          <button
-            className="iconBtn"
-            aria-label="上一页"
-            disabled={idx <= 1}
-            onClick={() => set({ key, idx: idx - 1 })}
-          >
-            <ChevronLeft />
-          </button>
-          {idx} / {pages}
-          <button
-            className="iconBtn"
-            aria-label="下一页"
-            disabled={idx >= pages}
-            onClick={() => set({ key, idx: idx + 1 })}
-          >
-            <ChevronRight />
-          </button>
-        </div>
+        <Pagination
+          current={idx}
+          onChange={(idx) => set({ key, idx })}
+          total={rows.length}
+          pageSize={n}
+          showSizeChanger={false}
+          size="small"
+          simple={{ readOnly: true }}
+        />
       )}
     </div>
   )
   return { page, controls }
 }
 export function EngineToggle({ value, set }: { value: Engine; set: (v: Engine) => void }) {
-  const { data, busy } = useApp()
+  const { busy, data } = useApp()
   return (
-    <div className="engine">
-      <button disabled={busy} aria-pressed={value === 'local'} onClick={() => set('local')} type="button">
-        <Computer />
-        本地规则
-      </button>
-      <button
-        disabled={!data.status.deepseek || busy}
-        title={!data.status.deepseek ? '需要在服务端配置 DEEPSEEK_API_KEY' : data.status.model}
-        aria-pressed={value === 'deepseek'}
-        type="button"
-        onClick={() => set('deepseek')}
-      >
-        <Sparkles />
-        DeepSeek
-      </button>
-    </div>
+    <Segmented<Engine>
+      aria-label="选择处理方式"
+      disabled={busy}
+      value={value}
+      onChange={set}
+      options={[
+        { value: 'local', label: '本地规则' },
+        {
+          value: 'deepseek',
+          label: 'DeepSeek',
+          disabled: !data.status.deepseek,
+          title: data.status.deepseek ? data.status.model : '未配置服务端密钥',
+        },
+      ]}
+    />
   )
 }
 export function Dialog({

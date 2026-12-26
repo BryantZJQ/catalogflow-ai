@@ -16,9 +16,11 @@ async function fresh(page: Page) {
 test('cost approval → version history → undo', async ({ page }) => {
   await fresh(page)
   await btn(page, '查看 云朵柔韧抽纸 150 抽 × 3 包').click()
+  await expect(page.getByLabel('报价详情')).toContainText('¥108.00 ÷ 24 包 × 3 包 = ¥13.50')
+  await btn(page, '单独查看').click()
   await expect(page.getByRole('dialog')).toContainText('¥108.00 ÷ 24 包 × 3 包 = ¥13.50')
   await expect(page.getByRole('dialog')).toContainText('商品明细 · 第 2 行')
-  await btn(page, '确认更新').click()
+  await page.getByRole('dialog').getByRole('button', { name: '确认更新' }).click()
   await expect(page.getByRole('dialog')).not.toBeVisible()
   await btn(page, '变更记录').click()
   await page.locator('.listRow').first().click()
@@ -45,6 +47,25 @@ test('single loss warning and batch exclusions', async ({ page }) => {
   expect((await (await page.request.get('/api/v1/history')).json()).data.total).toBe(6)
 })
 
+test('manual risk confirmation only applies to the price under review', async ({ page }) => {
+  await fresh(page)
+  await btn(page, '下一条').click()
+  await btn(page, '人工核对').click()
+  const price = page.getByRole('spinbutton', { name: '进价（元）' })
+  const acknowledge = page.locator('.riskConfirm input')
+  await price.fill('82')
+  await acknowledge.check()
+  await price.fill('83')
+  await expect(acknowledge).not.toBeChecked()
+  await acknowledge.check()
+  await btn(page, '取消').click()
+  await expect(acknowledge).not.toBeChecked()
+  await expect(btn(page, '确认更新')).toBeDisabled()
+  await btn(page, '人工核对').click()
+  await expect(price).toHaveValue('')
+  expect((await (await page.request.get('/api/v1/history')).json()).data.total).toBe(0)
+})
+
 test('new product draft → local activation → download', async ({ page }) => {
   await fresh(page)
   await page.locator('.tabs button').last().click()
@@ -53,7 +74,7 @@ test('new product draft → local activation → download', async ({ page }) => 
   await btn(page, '整理文案').click()
   await expect(page.locator('textarea')).toHaveValue(/白茶/)
   await btn(page, '保存到商品草稿').click()
-  await page.locator('button.prodRow').first().click()
+  await page.locator('.catalogRow .itemName').first().click()
   await btn(page, '在本地启用').click()
   await expect(page.getByText('已在本地商品库启用')).toBeVisible()
   await btn(page, '导出数据').click()
@@ -115,13 +136,11 @@ test('clean workspace → real shop catalog and sales spreadsheet import', async
     if (endpoint === 'sales') await btn(page, '经营分析').click()
     await btn(page, button).click()
     const f = await page.request.get('/api/v1/exports/' + endpoint)
-    await page
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: endpoint + '.xlsx',
-        mimeType: 'application/octet-stream',
-        buffer: await f.body(),
-      })
+    await page.locator('input[type=file]').setInputFiles({
+      name: endpoint + '.xlsx',
+      mimeType: 'application/octet-stream',
+      buffer: await f.body(),
+    })
     await page.getByRole('dialog').locator('input[type=checkbox]').check()
     await btn(page, '确认添加').click()
     await expect(page.getByRole('dialog')).not.toBeVisible()
@@ -129,7 +148,8 @@ test('clean workspace → real shop catalog and sales spreadsheet import', async
   await expect(page.locator('.chart')).toBeVisible()
   await expect(page.locator('main')).toContainText('7 天日报')
   await page.reload()
-  await expect(page.locator('.spaceSwitch')).toContainText('我的店铺')
+  await expect(btn(page, '我的店铺')).toBeVisible()
+  await expect(page.locator('main')).toContainText('7 天日报')
 })
 
 test('mobile navigation, keyboard search, errors and narrow layouts', async ({ page }) => {
@@ -201,4 +221,115 @@ test('developer center runs isolated offline regression cases', async ({ page })
   await page.keyboard.press('Escape')
   await expect(page.locator('main')).toContainText('离线评测')
   expect((await (await page.request.get('/api/v1/history')).json()).data.total).toBe(0)
+})
+
+test('inline inspection keeps the list visible and advances after approval', async ({ page }) => {
+  await fresh(page)
+  const side = page.getByLabel('报价详情')
+  await expect(side).toContainText('ZY-2182-03')
+  await page.keyboard.press('ArrowDown')
+  await expect(side).toContainText('ZY-2182-18')
+  await expect(side).toContainText('亏损 ¥1.10')
+  await expect(btn(page, '确认更新')).toBeDisabled()
+  await page.keyboard.press('ArrowUp')
+  await btn(page, '展开原文').click()
+  await expect(side.locator('blockquote')).toContainText('箱价=108')
+  await btn(page, '确认更新').click()
+  await expect(side).toContainText('ZY-2182-18')
+  await expect(btn(page, '确认更新')).toBeDisabled()
+  await btn(page, '下一条').click()
+  await expect(side).toContainText('原箱包数与销售规格不符')
+  await expect(btn(page, '确认更新')).toHaveCount(0)
+  expect((await (await page.request.get('/api/v1/history')).json()).data.total).toBe(1)
+})
+
+test('filter, sort and clear a selection without writing', async ({ page }) => {
+  await fresh(page)
+  await btn(page, '筛选供应商').click()
+  await page.getByRole('menuitem', { name: '清屿家清' }).click()
+  await expect(page.locator('.quoteTable .itemName')).toHaveCount(3)
+  await page.getByRole('checkbox', { name: '全选本页可确认项' }).check()
+  await expect(btn(page, '批量确认 (3)')).toBeVisible()
+  await btn(page, '取消选择').click()
+  await page.locator('.filterChips button').first().click()
+  await btn(page, '排序').click()
+  await page.getByRole('menuitem', { name: '降幅从高到低' }).click()
+  await expect(page.locator('.quoteTable .itemName').first()).toContainText('青柠餐具洗洁精')
+  await btn(page, '搜索列表').click()
+  await page.getByRole('textbox', { name: '搜索报价' }).fill('V2182')
+  await expect(page.locator('.quoteTable .itemName')).toHaveCount(3)
+  await page.getByRole('checkbox', { name: '全选本页可确认项' }).check()
+  await expect(btn(page, '批量确认 (1)')).toBeVisible()
+  const search = page.getByRole('textbox', { name: '搜索报价' })
+  await search.focus()
+  await page.keyboard.type('xz')
+  await expect(search).toHaveValue('V2182xz')
+  await expect(search).toBeFocused()
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Backspace')
+  await expect(search).toBeFocused()
+  await expect(page.locator('.quoteTable .itemName')).toHaveCount(3)
+  await search.fill('不存在的商品')
+  await expect(page.getByText('没有符合条件的报价')).toBeVisible()
+  await btn(page, '清空筛选').click()
+  await expect(page.locator('.quoteTable .itemName')).toHaveCount(10)
+  await expect(page.getByLabel('批量操作')).toHaveCount(0)
+  expect((await (await page.request.get('/api/v1/history')).json()).data.total).toBe(0)
+})
+
+test('splitter, remembered preview and command palette keyboard action', async ({ page }) => {
+  await fresh(page)
+  const side = page.locator('.inspector')
+  const width = await side.evaluate((e) => e.clientWidth)
+  const box = (await page.locator('.ant-splitter-bar-dragger').first().boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + 90)
+  await page.mouse.down()
+  await page.mouse.move(box.x - 70, box.y + 90, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(() => side.evaluate((e) => e.clientWidth)).toBeGreaterThan(width + 35)
+  await page.reload()
+  await expect.poll(() => side.evaluate((e) => e.clientWidth)).toBeGreaterThan(width + 28)
+  await btn(page, '收起详情').click()
+  await page.reload()
+  await expect(btn(page, '展开详情')).toBeVisible()
+  await expect(side).toHaveCount(0)
+  await page.keyboard.press('Control+k')
+  await page.locator('dialog input').fill('商品库')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('h1')).toHaveText('商品库')
+  await page.getByRole('columnheader', { name: /库存/ }).click()
+  const inventory = await page.locator('.catalogRow td:last-child').allTextContents()
+  expect(inventory.length).toBeGreaterThan(2)
+  expect(inventory.map(Number)).toEqual(inventory.map(Number).sort((a, b) => a - b))
+})
+
+test('mobile price comparison opens the review drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 780 })
+  await fresh(page)
+  await expect(page.locator('.inspector')).toHaveCount(0)
+  await expect(page.locator('.tinyPrice').first()).toContainText('¥9.00')
+  await expect(page.locator('.tinyPrice').first()).toContainText('¥13.50')
+  await page.locator('.quoteTable .itemName').first().click()
+  await expect(page.getByRole('dialog')).toContainText('来源依据')
+  await expect(btn(page, '确认更新')).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('two files stay local until explicit submission, repeated SKU is blocked', async ({ page }) => {
+  await fresh(page)
+  await btn(page, '导入资料').click()
+  await page.locator('input[type=file]').setInputFiles(
+    ['first.csv', 'second.csv'].map((name, index) => ({
+      name,
+      mimeType: 'text/csv',
+      buffer: Buffer.from('商品编码,进价\nJY-0500,' + (index + 10)),
+    })),
+  )
+  await expect(page.getByRole('button', { name: '移除文件' })).toHaveCount(2)
+  expect((await (await page.request.get('/api/v1/imports')).json()).data.total).toBe(3)
+  await btn(page, '解析并预览').click()
+  await expect(page.locator('h1')).toHaveText('审核中心')
+  await expect(page.locator('.quoteTable .badge.blocked')).toHaveCount(2)
+  await expect(page.getByRole('checkbox', { name: '全选本页可确认项' })).toBeDisabled()
 })

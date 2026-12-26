@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
+import { Upload, Grid, Table, type TableColumnsType } from 'antd'
 import {
   ArrowRight,
   ChevronRight,
@@ -6,7 +7,6 @@ import {
   FileUp,
   Download,
   X,
-  UploadCloud,
   CircleCheck,
   Check,
   Plus,
@@ -42,30 +42,13 @@ export function Imports() {
           <FileDown />
           报价样表
         </button>
+        <button className="btn" onClick={() => open({ type: 'base' })}>
+          <FolderInput />
+          导入底表
+        </button>
         <UploadBtn />
       </Head>
-      <section className="panel importMethods">
-        <button onClick={() => open({ type: 'import' })}>
-          <span className="statIcon mint">
-            <UploadCloud />
-          </span>
-          <span>
-            <b>供应商报价与通知</b>
-            <small>识别已有商品和待建新品，生成审核记录</small>
-          </span>
-          <ChevronRight />
-        </button>
-        <button onClick={() => open({ type: 'base' })}>
-          <span className="statIcon blue">
-            <FolderInput />
-          </span>
-          <span>
-            <b>建立店铺底表</b>
-            <small>批量添加新 SKU，不会覆盖现有记录</small>
-          </span>
-          <ChevronRight />
-        </button>
-      </section>
+
       <section className="panel">
         <div className="toolbar">
           <h2>导入批次</h2>
@@ -102,15 +85,16 @@ export function ImportDialog({ base = false, sales = false }: { base?: boolean; 
   const [vendor, setVendor] = useState(''),
     [engine, setEngine] = useState<Engine>('local'),
     [files, setFiles] = useState<File[]>([])
-  const picker = useRef<HTMLInputElement>(null)
-  const [over, hover] = useState(false)
   const [confirmed, check] = useState(false)
-  function choose(raw: FileList | null) {
+  function choose(raw: File[]) {
     if (!raw?.length) return
     const selected = Array.from(raw)
     if (selected.length + files.length > (base ? 1 : 5)) return notice('超出可上传的文件数量', true)
     if (selected.some((f) => !f.size || f.size > 5 * 1024 * 1024))
       return notice('每个文件应非空且不超过 5 MB', true)
+    const all = files.concat(selected)
+    if (new Set(all.map((f) => f.name)).size !== all.length) return notice('同一批次不能包含同名文件', true)
+    if (all.reduce((n, f) => n + f.size, 0) > 12 * 1024 * 1024) return notice('文件合计不能超过 12 MB', true)
     if (!base && !vendor)
       setVendor(
         selected[0].name
@@ -200,47 +184,35 @@ export function ImportDialog({ base = false, sales = false }: { base?: boolean; 
           {!data.status.deepseek && <small>当前为离线模式。服务端配置 DEEPSEEK_API_KEY 后可启用模型。</small>}
         </>
       )}
-      <input
-        type="file"
-        hidden
-        ref={picker}
+      <Upload.Dragger
+        disabled={busy}
         aria-label="选择资料"
         multiple={!base}
+        openFileDialogOnClick
+        showUploadList={false}
+        fileList={[]}
         accept={base ? '.xlsx,.csv,.tsv' : '.xlsx,.csv,.tsv,.docx,.txt,.pdf,.jpg,.jpeg,.png,.webp'}
-        onChange={(e) => {
-          choose(e.target.files)
-          e.target.value = ''
-        }}
-      />
-      <button
-        className={'dropzone' + (over ? ' over' : '')}
-        disabled={busy}
-        onClick={() => picker.current?.click()}
-        onDragOver={(e) => {
-          e.preventDefault()
-          hover(true)
-        }}
-        onDragLeave={() => hover(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          hover(false)
-          choose(e.dataTransfer.files)
+        beforeUpload={(file, list) => {
+          if (file === list[0]) choose(list)
+          return Upload.LIST_IGNORE
         }}
       >
-        <FileUp />
-        <b>拖放文件到这里，或点击选择</b>
-        <small>
-          {base
-            ? '单个 XLSX 或 CSV 文件'
-            : engine === 'local'
-              ? 'XLSX、CSV、TSV、TXT、DOCX、文本 PDF'
-              : '表格、文档、JPG、PNG、WebP'}{' '}
-          · 单文件上限 5 MB
-        </small>
-        {!base && (
-          <small>最多 5 份 · 合计 12 MB · {engine === 'local' ? '合计 1000 行' : '每份 40 行'}</small>
-        )}
-      </button>
+        <div className="dropzone">
+          <FileUp />
+          <b>拖放文件到这里，或点击选择</b>
+          <small>
+            {base
+              ? '单个 XLSX、CSV 或 TSV 文件'
+              : engine === 'local'
+                ? 'XLSX、CSV、TSV、TXT、DOCX、文本 PDF'
+                : '表格、文档、JPG、PNG、WebP'}{' '}
+            · 单文件上限 5 MB
+          </small>
+          {!base && (
+            <small>最多 5 份 · 合计 12 MB · {engine === 'local' ? '合计 1000 行' : '每份 40 行'}</small>
+          )}
+        </div>
+      </Upload.Dragger>
       {files.map((f, i) => (
         <div className="row" key={i}>
           <FileIcon name={f.name} />
@@ -321,7 +293,90 @@ export function Products() {
     (p) => (!cat || cat === p.category) && find(q, p.sku, p.name, p.brand, p.model, p.spec, p.vendor),
   )
   const rows = list.filter((p) => p.status === tab)
-  const { page, controls } = useSlice(rows, q + tab + cat)
+  const screen = Grid.useBreakpoint()
+  const columns: TableColumnsType<Item> = [
+    {
+      title: '商品',
+      key: 'name',
+      sorter: (a, b) => a.name.localeCompare(b.name, 'zh-CN'),
+      render: (_, p) => (
+        <button
+          className="itemName"
+          aria-label={'查看商品 ' + p.sku}
+          onClick={(e) => {
+            e.stopPropagation()
+            open({ type: 'item', id: p.sku })
+          }}
+        >
+          <Thumb art={p.art} />
+          <span>
+            <b className="cut">{p.name}</b>
+            <small className="cut">
+              {p.spec}
+              {!screen.lg && ' · ' + p.sku}
+            </small>
+          </span>
+        </button>
+      ),
+    },
+  ]
+  if (screen.lg)
+    columns.push({
+      title: '商品编码',
+      dataIndex: 'sku',
+      width: 155,
+      ellipsis: true,
+      sorter: (a, b) => a.sku.localeCompare(b.sku),
+    })
+  if (screen.xl)
+    columns.push({
+      title: '供应商',
+      dataIndex: 'vendor',
+      ellipsis: true,
+      width: 139,
+      render: (v) => v || '—',
+    })
+  if (screen.sm)
+    columns.push({
+      title: '进价',
+      width: 95,
+      align: 'right',
+      dataIndex: 'cost',
+      render: money,
+      sorter: (a, b) => a.cost - b.cost,
+    })
+  columns.push({
+    title: '售价',
+    dataIndex: 'price',
+    align: 'right',
+    width: screen.sm ? 100 : 83,
+    sorter: (a, b) => a.price - b.price,
+    render: (v, p) => (
+      <span className="priceCell">
+        {money(v)}
+        {!screen.sm && <small>进 {money(p.cost)}</small>}
+      </span>
+    ),
+  })
+  if (screen.md)
+    columns.push({
+      title: '毛利率',
+      key: 'margin',
+      width: 108,
+      align: 'right',
+      sorter: (a, b) => b.cost / b.price - a.cost / a.price,
+      render: (_, p) => (
+        <span className={p.cost >= p.price ? 'negative' : ''}>{margin(p.cost, p.price)}</span>
+      ),
+    })
+  columns.push({
+    title: '库存',
+    dataIndex: 'stock',
+    align: 'right',
+    width: screen.sm ? 109 : 66,
+    sorter: (a, b) => a.stock - b.stock,
+    render: (n) => <span className={n < 30 ? 'alertText' : ''}>{n}</span>,
+  })
   return (
     <>
       <Head title="商品库" sub="按销售规格管理本地商品，供应商库存与店铺库存分开记录。">
@@ -349,34 +404,25 @@ export function Products() {
           value={tab}
           set={set}
         />
-        <div className="prodRow tblHead">
-          <span>商品信息</span>
-          <span className="hideMid">商品编码</span>
-          <span>进价 / 售价</span>
-          <span className="hideSmall">毛利率</span>
-          <span>库存</span>
-          <span />
-        </div>
-        {page.map((p) => (
-          <button className="prodRow" key={p.sku} onClick={() => open({ type: 'item', id: p.sku })}>
-            <span className="itemName">
-              <Thumb art={p.art} />
-              <span>
-                <b className="cut">{p.name}</b>
-                <small className="cut">{p.spec}</small>
-              </span>
-            </span>
-            <span className="hideMid">{p.sku}</span>
-            <span className="numbers pair">
-              {money(p.cost)} <i>/</i> {money(p.price)}
-            </span>
-            <span className="hideSmall">{margin(p.cost, p.price)}</span>
-            <span className={p.stock < 30 ? 'alertText' : ''}>{p.stock}</span>
-            <ChevronRight size={16} className="chev" />
-          </button>
-        ))}
         {rows.length ? (
-          controls
+          <Table<Item>
+            key={tab + cat + q}
+            className="catalogTable"
+            rowKey="sku"
+            columns={columns}
+            dataSource={rows}
+            size="small"
+            tableLayout="fixed"
+            onRow={(p) => ({ className: 'catalogRow', onClick: () => open({ type: 'item', id: p.sku }) })}
+            pagination={{
+              pageSize: 12,
+              showSizeChanger: false,
+              hideOnSinglePage: true,
+              size: 'small',
+              simple: { readOnly: true },
+              showTotal: (n) => '共 ' + n + ' 条',
+            }}
+          />
         ) : (
           <Empty text={tab === 'draft' ? '还没有符合条件的新品草稿' : '暂无商品，请调整筛选条件或导入底表'} />
         )}

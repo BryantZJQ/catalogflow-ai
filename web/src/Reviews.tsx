@@ -2,13 +2,14 @@ import { useState } from 'react'
 import {
   ArrowRight,
   Check,
-  FileSearch,
+  Calculator,
+  ChevronDown,
   Undo2,
   PencilLine,
   ChevronRight,
   Plus,
   AlertTriangle,
-  Sparkles,
+  PenLine,
 } from 'lucide-react'
 import {
   useApp,
@@ -32,204 +33,70 @@ import {
   Thumb,
   Loading,
   ExportBtn,
-  Select,
+  FileIcon,
   Field,
   EngineToggle,
   SearchBox,
-  Tabs,
   useSlice,
 } from './ui'
-import { ReviewTable } from './Dashboard'
-
-export function Reviews() {
-  const { data, target, go, busy, act, notice } = useApp()
-  const runId = target.startsWith('run-') ? target : ''
-  const run = data.runs.find((x) => x.id === runId)
-  const scope = new Set(run?.records?.map((r) => r.review))
-  const [tab, set] = useState(target.startsWith('in-') ? 'batch' : runId ? '' : target)
-  const [query, setQ] = useState('')
-  const [batch, setB] = useState(target.startsWith('in-') ? target : '')
-  const [selection, update] = useState(new Set<string>())
-  const [confirm, setConfirm] = useState(false)
-  const source = data.reviews.filter(
-    (r) =>
-      (!runId || scope.has(r.id)) &&
-      (!batch || r.batch === batch) &&
-      find(query, label(r), r.old?.sku, r.old?.model, r.vendor, r.offer.model, r.offer.sku, r.file),
-  )
-  const pending = source.filter((r) => r.state === 'pending')
-  const rows =
-    tab === 'batch'
-      ? source
-      : tab === 'done'
-        ? source.filter((r) => r.state !== 'pending')
-        : pending.filter((r) => !tab || r.kind === tab)
-  const { page, controls } = useSlice(rows, batch + tab + query)
-  const good = new Set(
-    validRows(data)
-      .filter((r) => !loss(r))
-      .map((r) => r.id),
-  )
-  const may = (r: Review) => good.has(r.id)
-  const checked = page.some(may) && page.filter(may).every((r) => selection.has(r.id))
-  const chosen = rows.filter((r) => may(r) && selection.has(r.id))
-  function toggle(ids: string[], add: boolean) {
-    const next = new Set(selection)
-    ids.forEach((id) => (add ? next.add(id) : next.delete(id)))
-    if (next.size > 100) return notice('一次最多确认 100 条，请分批提交', true)
-    update(next)
-  }
-  function approve() {
-    act('reviews/decisions', { decisions: chosen.map((r) => ({ id: r.id, action: 'approve' })) }, () => {
-      setConfirm(false)
-      update(new Set())
-      notice('已更新 ' + chosen.length + ' 个规格，可在变更记录中撤销')
-    })
-  }
-  return (
-    <>
-      <Head title="审核中心" sub="确认后只更新本地商品库。异常与非正毛利项需逐条核实。">
-        <ExportBtn />
-      </Head>
-      {runId && (
-        <div className="panel">
-          <div className="toolbar">
-            <span className="grow">{run ? '来自运营助手 · ' + run.question : '查询已失效'}</span>
-            <button className="link" onClick={() => go('reviews')}>
-              显示全部报价
-            </button>
-          </div>
-        </div>
-      )}
-      <div className="panel">
-        <div className="toolbar">
-          <SearchBox
-            q={query}
-            set={(v) => {
-              setQ(v)
-              update(new Set())
-            }}
-            placeholder="搜索商品、供应商或文件…"
-          />
-          <Select
-            label="导入批次"
-            value={batch}
-            set={(v) => {
-              setB(v)
-              set(v ? 'batch' : '')
-              update(new Set())
-            }}
-          >
-            <option value="">全部批次</option>
-            {data.imports.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.vendor} · {when(b.created)} · {b.id.slice(-4)}
-              </option>
-            ))}
-          </Select>
-          <button
-            className="btn primary push"
-            disabled={busy || !chosen.length}
-            onClick={() => setConfirm(true)}
-          >
-            <Check />
-            批量确认{chosen.length ? ' (' + chosen.length + ')' : ''}
-          </button>
-        </div>
-        <Tabs
-          values={[
-            ['', '待审核', pending.length],
-            ['change', '变更', pending.filter((r) => r.kind === 'change').length],
-            ['blocked', '需核实', pending.filter((r) => r.kind === 'blocked').length],
-            ['new', '新品', pending.filter((r) => r.kind === 'new').length],
-            ['done', '已处理', source.length - pending.length],
-            ['batch', '全部记录', source.length],
-          ]}
-          value={tab}
-          set={(v) => {
-            set(v)
-            update(new Set())
-          }}
-        />
-        <ReviewTable
-          rows={page}
-          can={may}
-          select={selection}
-          checked={checked}
-          toggle={(id) => toggle([id], !selection.has(id))}
-          all={() =>
-            toggle(
-              page.filter(may).map((r) => r.id),
-              !checked,
-            )
-          }
-        />
-        {controls}
-      </div>
-      {batch && (
-        <button className="btn" onClick={() => go('imports')}>
-          返回资料中心
-        </button>
-      )}
-      {confirm && (
-        <Dialog
-          title={'确认 ' + chosen.length + ' 条变更'}
-          footer={
-            <>
-              <button className="btn" disabled={busy} onClick={() => setConfirm(false)}>
-                取消
-              </button>
-              <button disabled={busy} className="btn primary" onClick={approve}>
-                {busy ? <Loading /> : <Check />}写入本地商品库
-              </button>
-            </>
-          }
-        >
-          <p className="note">按当前版本一次提交。任意一条过期时整批取消，零售价保持不变。</p>
-          {chosen.map((r) => (
-            <div className="stackRow" key={r.id}>
-              <strong>
-                {r.old!.name} · {r.old!.spec}
-              </strong>
-              <div>
-                {r.changes.cost != null && (
-                  <span>
-                    进价 {money(r.old!.cost)} → {money(r.changes.cost)}　
-                  </span>
-                )}
-                {r.changes.stock != null && (
-                  <span>
-                    库存 {r.old!.stock} → {r.changes.stock}
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
-        </Dialog>
-      )}
-    </>
-  )
-}
+import { Typography } from 'antd'
 
 export function Source({ r }: { r: Review }) {
+  const [show, setShow] = useState(false)
+  const pairs = r.raw.split(' ｜ ').map((part) => {
+    const idx = part.indexOf('=')
+    return [part.slice(0, idx), part.slice(idx + 1)]
+  })
+  const grid =
+    /\.(xlsx|tsv|csv|docx)$/i.test(r.file) && pairs.length > 1 && pairs.every(([k]) => k.length > 0)
   return (
-    <div className="section">
+    <section className="section evidenceSection">
       <h3>
-        <FileSearch />
-        来源依据
+        来源依据{' '}
+        {grid && (
+          <button className="textBtn" aria-expanded={show} onClick={() => setShow(!show)}>
+            {show ? '收起原文' : '展开原文'}
+            <ChevronDown size={14} />
+          </button>
+        )}
       </h3>
-      <div className="source">
-        <strong>{r.file}</strong>
-        <p>
-          {r.vendor}　·　{r.place}　·　{r.engine === 'local' ? '本地规则' : 'DeepSeek'}
-        </p>
-        <blockquote>{r.raw}</blockquote>
-        {r.offer.vendorStock != null && <p>供应商库存 {r.offer.vendorStock}，不会写入店铺库存。</p>}
+      <div className="paper">
+        <div className="sourceFile">
+          <FileIcon name={r.file} />
+          <span className="grow">
+            <strong>{r.file}</strong>
+            <small>
+              {r.place} · {r.engine === 'local' ? '本地规则' : 'DeepSeek'}
+            </small>
+          </span>
+        </div>
+        {grid && (
+          <div className="sourceCells">
+            {pairs.map(([k, v], i) => (
+              <div key={i}>
+                <span>{k}</span>
+                <b>{v}</b>
+              </div>
+            ))}
+          </div>
+        )}
+        {(!grid || show) && <blockquote>{r.raw}</blockquote>}
       </div>
-    </div>
+      {r.offer.vendorStock != null && <p>供货库存 {r.offer.vendorStock}，不计入店铺库存。</p>}
+    </section>
   )
 }
-export function ReviewDetail({ r }: { r: Review }) {
+export function ReviewDetail({
+  r,
+  inline = false,
+  advance,
+  inspect,
+}: {
+  r: Review
+  inline?: boolean
+  advance?: () => void
+  inspect?: (id: string) => void
+}) {
   const { data, open, close, busy, act, notice, go } = useApp()
   const [edit, setEdit] = useState(false)
   const [skip, setSkip] = useState(false)
@@ -245,6 +112,14 @@ export function ReviewDetail({ r }: { r: Review }) {
   const risk = edit ? !!(cost && item && Math.round(+cost * 100) >= item.price) : loss(r)
   const pending = r.state === 'pending'
   const outdated = !fresh(r, data)
+  function resetCorrection(target: string) {
+    setSku(target)
+    setCost('')
+    setStock('')
+    setWhy('')
+    setRemember(false)
+    accept(false)
+  }
   function decide(action: string) {
     const correction = action === 'correct'
     if (correction && (!item || !reason.trim() || (!cost && !stock)))
@@ -262,102 +137,110 @@ export function ReviewDetail({ r }: { r: Review }) {
           }
         : {}
       act('reviews/decisions', { decisions: [{ id: r.id, action, acceptLoss, ...extra }] }, () => {
-        close()
+        if (inline) advance?.()
+        else close()
         notice(action === 'ignore' ? '已忽略该条资料' : '已写入商品库，可在变更记录撤销')
       })
     } catch {
       notice('请核对金额，最多两位小数', true)
     }
   }
-  return (
-    <Dialog
-      title="核对商品资料"
-      drawer
-      footer={
-        pending ? (
-          <>
-            {risk && !skip && (
-              <label className="riskConfirm">
-                <input type="checkbox" checked={acceptLoss} onChange={(e) => accept(e.target.checked)} />
-                我已核实进价达到或超过售价，仍要保留此成本
-              </label>
-            )}
-            {skip ? (
-              <>
-                <button className="btn" onClick={() => setSkip(false)}>
-                  取消
-                </button>
-                <button className="btn danger" disabled={busy} onClick={() => decide('ignore')}>
-                  确认忽略这条资料
-                </button>
-              </>
-            ) : edit ? (
-              <>
-                <button className="btn" onClick={() => setEdit(false)}>
-                  取消
-                </button>
-                <button
-                  className="btn primary"
-                  disabled={busy || (risk && !acceptLoss) || !sku || !reason.trim() || (!cost && !stock)}
-                  onClick={() => decide('correct')}
-                >
-                  确认人工核对
-                </button>
-              </>
-            ) : (
-              <>
-                <button className="textBtn" onClick={() => setSkip(true)} disabled={busy}>
-                  忽略
-                </button>
-                <div className="spacer" />
-                {data.products.some((x) => x.status === 'active') && (
-                  <button
-                    className="btn"
-                    disabled={busy}
-                    onClick={() => {
-                      setEdit(true)
-                      accept(false)
-                    }}
-                  >
-                    <PencilLine />
-                    人工核对
-                  </button>
-                )}
-                {!p ? (
-                  <button
-                    className="btn primary"
-                    disabled={busy}
-                    onClick={() => open({ type: 'draft', id: r.id })}
-                  >
-                    <Plus />
-                    创建草稿
-                  </button>
-                ) : auto ? (
-                  <button
-                    className="btn primary"
-                    disabled={busy || (risk && !acceptLoss)}
-                    onClick={() => decide('approve')}
-                  >
-                    <Check />
-                    确认更新
-                  </button>
-                ) : null}
-              </>
-            )}
-          </>
-        ) : (
-          <button className="btn" onClick={() => go('history')}>
-            查看变更记录 <ArrowRight />
+  const footer = pending ? (
+    <>
+      {risk && !skip && (
+        <label className="riskConfirm">
+          <input type="checkbox" checked={acceptLoss} onChange={(e) => accept(e.target.checked)} />
+          我已核实进价达到或超过售价，仍要保留此成本
+        </label>
+      )}
+      {skip ? (
+        <>
+          <button className="btn" onClick={() => setSkip(false)}>
+            取消
           </button>
-        )
-      }
-    >
+          <button className="btn danger" disabled={busy} onClick={() => decide('ignore')}>
+            确认忽略这条资料
+          </button>
+        </>
+      ) : edit ? (
+        <>
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() => {
+              resetCorrection(p?.sku || '')
+              setEdit(false)
+            }}
+          >
+            取消
+          </button>
+          <button
+            className="btn primary"
+            disabled={busy || (risk && !acceptLoss) || !sku || !reason.trim() || (!cost && !stock)}
+            onClick={() => decide('correct')}
+          >
+            确认人工核对
+          </button>
+        </>
+      ) : (
+        <>
+          <button className="textBtn" onClick={() => setSkip(true)} disabled={busy}>
+            忽略
+          </button>
+          <div className="spacer" />
+          {data.products.some((x) => x.status === 'active') && (
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() => {
+                setEdit(true)
+                accept(false)
+              }}
+            >
+              <PencilLine />
+              人工核对
+            </button>
+          )}
+          {!p ? (
+            <button className="btn primary" disabled={busy} onClick={() => open({ type: 'draft', id: r.id })}>
+              <Plus />
+              创建草稿
+            </button>
+          ) : auto ? (
+            <button
+              className="btn primary"
+              disabled={busy || (risk && !acceptLoss)}
+              onClick={() => decide('approve')}
+            >
+              <Check />
+              确认更新
+            </button>
+          ) : null}
+        </>
+      )}
+    </>
+  ) : (
+    <button className="btn" onClick={() => go('history')}>
+      查看变更记录 <ArrowRight />
+    </button>
+  )
+  const details = (
+    <>
       <div className="focusItem">
         <Thumb art={p?.art} large />
         <div>
           <h2>{label(r)}</h2>
           <p>
-            {p?.spec || r.offer.spec} {p?.sku || r.offer.model}
+            {p?.spec || r.offer.spec}{' '}
+            {p?.sku && (
+              <>
+                {' '}
+                ·{' '}
+                <Typography.Text copyable={{ text: p.sku, tooltips: ['复制 SKU', '已复制'] }}>
+                  {p.sku}
+                </Typography.Text>
+              </>
+            )}
           </p>
         </div>
         <Flag r={r} />
@@ -375,11 +258,11 @@ export function ReviewDetail({ r }: { r: Review }) {
       {pending && risk && (
         <div className="note warning">
           <AlertTriangle size={18} />
-          按当前售价，每个销售规格
+          按现售价，每件
           {(edit ? Math.round(+cost * 100) : r.changes.cost!) === (edit ? item : p)!.price
             ? '毛利为零'
             : '亏损 ' + money((edit ? Math.round(+cost * 100) : r.changes.cost!) - (edit ? item : p)!.price)}
-          ，不能批量确认。
+          ，需单独确认。
         </div>
       )}
       {edit && (
@@ -387,16 +270,7 @@ export function ReviewDetail({ r }: { r: Review }) {
           <h3>按核实结果覆盖</h3>
           <label className="field">
             目标商品
-            <select
-              className="input"
-              value={sku}
-              onChange={(e) => {
-                setSku(e.target.value)
-                setCost('')
-                setStock('')
-                accept(false)
-              }}
-            >
+            <select className="input" value={sku} onChange={(e) => resetCorrection(e.target.value)}>
               <option value="">选择店铺规格</option>
               {data.products
                 .filter((x) => x.status === 'active')
@@ -451,7 +325,7 @@ export function ReviewDetail({ r }: { r: Review }) {
           <div className="compare">
             <div>
               <span>字段</span>
-              <span>导入时</span>
+              <span>原值</span>
               <span>建议值</span>
             </div>
             <div>
@@ -480,11 +354,10 @@ export function ReviewDetail({ r }: { r: Review }) {
         </div>
       )}
       {p && r.offer.box != null && (
-        <div className="note">
+        <div className="equation">
           {r.offer.pack && r.changes.cost != null ? (
             <span>
-              按销售规格折算
-              <br />
+              <Calculator size={15} aria-label="按销售规格折算" />
               <b>
                 {money(r.offer.box)} ÷ {r.offer.pack} {r.offer.unit} × {p.units} {p.unit} ={' '}
                 {money(r.changes.cost)}
@@ -512,9 +385,7 @@ export function ReviewDetail({ r }: { r: Review }) {
                   key={s}
                   onClick={() => {
                     setEdit(true)
-                    setSku(s)
-                    setCost('')
-                    setStock('')
+                    resetCorrection(s)
                   }}
                 >
                   <Thumb art={x.art} />
@@ -543,7 +414,7 @@ export function ReviewDetail({ r }: { r: Review }) {
                 <button
                   key={x.id}
                   className="listRow flat"
-                  onClick={() => open({ type: 'review', id: x.id })}
+                  onClick={() => (inspect ? inspect(x.id) : open({ type: 'review', id: x.id }))}
                 >
                   <span className="grow">{x.old?.spec}</span>
                   <Flag r={x} />
@@ -557,6 +428,18 @@ export function ReviewDetail({ r }: { r: Review }) {
           查看当前商品 <ArrowRight />
         </button>
       )}
+    </>
+  )
+  if (inline)
+    return (
+      <>
+        <div className="reviewBody">{details}</div>
+        <footer className="reviewActions">{footer}</footer>
+      </>
+    )
+  return (
+    <Dialog title="核对商品资料" drawer footer={footer}>
+      {details}
     </Dialog>
   )
 }
@@ -642,7 +525,7 @@ export function NewDraft({ r }: { r: Review }) {
       <div className="between wrap">
         <EngineToggle value={engine} set={setEngine} />
         <button disabled={busy} className="btn" onClick={compose}>
-          {busy ? <Loading /> : <Sparkles />}整理文案
+          {busy ? <Loading /> : <PenLine />}整理文案
         </button>
       </div>
       {engine === 'deepseek' && (
